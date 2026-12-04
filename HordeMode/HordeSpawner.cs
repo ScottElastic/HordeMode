@@ -101,6 +101,14 @@ namespace HordeMode
             {
                 character.SetLevel(order.Level);
             }
+            if (order.Boss)
+            {
+                // Current health lives on the network object and only the owner (us, right after
+                // spawning) can set it. A creature's game only resets health that's still full,
+                // so the boss stays weakened when another player's game takes it over.
+                float share = Mathf.Clamp(HordeConfig.BossHealth.Value, 0.01f, 1f);
+                character.SetHealth(character.GetMaxHealth() * share);
+            }
             if (character.GetBaseAI() is MonsterAI monster)
             {
                 // Horde creatures stay until the wave is over, day or night.
@@ -127,7 +135,7 @@ namespace HordeMode
                 character.m_faction = Character.Faction.Boss;
             }
 
-            if (!HordeConfig.DropLoot.Value)
+            if (!HordeConfig.DropLoot.Value || (character.IsBoss() && !HordeConfig.BossLoot.Value))
             {
                 CharacterDrop drops = character.GetComponent<CharacterDrop>();
                 if (drops && drops.m_drops.Count > 0) drops.m_drops = new List<CharacterDrop.Drop>();
@@ -165,6 +173,7 @@ namespace HordeMode
             ZNetView nview = go.GetComponent<ZNetView>();
             if (nview && nview.IsValid())
             {
+                ReleaseBoss(nview.GetZDO());
                 if (!nview.IsOwner()) nview.ClaimOwnership();
                 nview.Destroy();
             }
@@ -189,8 +198,22 @@ namespace HordeMode
                 return;
             }
 
+            ReleaseBoss(zdo);
             zdo.SetOwner(ZDOMan.GetSessionID());
             ZDOMan.instance.DestroyZDO(zdo);
+        }
+
+        /// <summary>
+        /// An alerted boss counts toward the world's "active bosses" (which blocks portals with
+        /// the No Boss Portals world modifier) until it dies. Removing one without killing it
+        /// has to take it off that count, or the portals would stay blocked.
+        /// </summary>
+        private static void ReleaseBoss(ZDO zdo)
+        {
+            if (zdo == null || ZoneSystem.instance == null || !zdo.GetBool(ZDOVars.s_bossCount)) return;
+            zdo.Set(ZDOVars.s_bossCount, false);
+            ZoneSystem.instance.GetGlobalKey(GlobalKeys.activeBosses, out float active);
+            ZoneSystem.instance.SetGlobalKey(GlobalKeys.activeBosses, Mathf.Max(0f, active - 1f));
         }
 
         private static float WaterLevel => ZoneSystem.instance.m_waterLevel;

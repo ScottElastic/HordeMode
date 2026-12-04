@@ -88,6 +88,7 @@ namespace HordeMode
                 case HordePhase.Spawning:
                 case HordePhase.Fighting:
                     string kind = director.CurrentPlan == null ? "" :
+                        director.CurrentPlan.Kind == WaveKind.Boss ? " (boss)" :
                         director.CurrentPlan.Kind == WaveKind.Champion ? " (champion)" :
                         director.CurrentPlan.Kind == WaveKind.Elite ? " (elite)" : "";
                     int remaining = director.AliveCount + director.QueuedCount;

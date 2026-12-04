@@ -7,7 +7,7 @@ monsters and more stars, until you fall.
 join with plain, unmodded Valheim. They see the creatures, the stars and the horde's messages
 like anything else in the game.
 
-> **Early version (0.2.0):** started from the console. Dedicated servers aren't supported yet.
+> **Early version (0.3.0):** started from the console. Dedicated servers aren't supported yet.
 
 ## How to play
 
@@ -24,6 +24,8 @@ like anything else in the game.
 | `horde status` | Show the wave, phase, enemies left and who is in the fight |
 | `horde preview [wave] [count]` | Print what upcoming waves will contain, without spawning |
 | `horde check` | Confirm every creature on the roster exists in your game version |
+| `horde creatures [filter]` | List every creature in your game version (name, faction, health, boss key) |
+| `horde inspect <prefab>` | Show what a creature drops and leaves behind when it dies |
 
 ## Playing with friends
 
@@ -52,6 +54,24 @@ How it works with a group:
 - **Stars:** each creature rolls for extra stars; the chance rises 4% per wave (capped at 75%).
   Once a wave hits the spawn cap, leftover budget turns into stars instead of more bodies.
 - **Elite waves** (every 5th) and **champion waves** (every 10th, led by an over-levelled heavy hitter).
-- **New creatures** unlock as you defeat bosses, or every 10 waves regardless.
+- **Boss waves** (every 15th, see below).
+- **New creatures** unlock as you defeat bosses, or every 10 waves regardless: Meadows, Black
+  Forest, Swamp, Mountains, Plains, Mistlands, Ashlands, and finally the Deep North (after Fader,
+  or from wave 70).
+
+## Boss waves
+
+Every 15th wave, a boss leads the horde: Eikthyr, The Elder, Bonemass, Moder, Yagluth, The Queen,
+Fader or Kall Fimbulbringer. It arrives mid-wave with **a quarter of its health**, surrounded by
+its escort.
+
+- Only bosses you've already beaten in this world can appear, and the newest one is the most
+  likely. On a fresh world, boss waves bring a champion instead.
+- Kall Fimbulbringer comes in his final phase.
+- Horde bosses don't drop their trophies or boss items.
+
+Want to meet bosses before you've beaten them? Set `BossesNeedDefeat = false`. Be aware that
+killing one in the horde then counts as beating it, just like the normal boss fight (it unlocks
+the same progress).
 
 Everything above is configurable in `BepInEx/config/com.hordemode.valheim.cfg` on the host.

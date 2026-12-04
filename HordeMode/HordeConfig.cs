@@ -41,6 +41,13 @@ namespace HordeMode
         public static ConfigEntry<float> ArenaRadius;
         public static ConfigEntry<float> WipeGraceSeconds;
 
+        // 5 - Bosses
+        public static ConfigEntry<int> BossWaveEvery;
+        public static ConfigEntry<float> BossHealth;
+        public static ConfigEntry<float> BossBudgetShare;
+        public static ConfigEntry<bool> BossesNeedDefeat;
+        public static ConfigEntry<bool> BossLoot;
+
         public static void Bind(ConfigFile cfg)
         {
             const string waves = "1 - Waves";
@@ -74,6 +81,13 @@ namespace HordeMode
             const string multiplayer = "4 - Multiplayer";
             ArenaRadius = Synced(cfg, multiplayer, "ArenaRadius", 80f, "Living players within this distance of the fight take part: they count toward wave size, creatures are sent at them, and they get the horde's messages. The fight follows the group. If the host is farther than this from the fight, the horde pauses until they return.");
             WipeGraceSeconds = Synced(cfg, multiplayer, "WipeGraceSeconds", 5f, "Seconds with nobody alive in the fight before the horde ends.");
+
+            const string bosses = "5 - Bosses";
+            BossWaveEvery = Synced(cfg, bosses, "BossWaveEvery", 15, "Every Nth wave is led by a weakened boss. Overrides champion and elite waves. With no boss available it becomes a champion wave. 0 = off.");
+            BossHealth = Synced(cfg, bosses, "BossHealth", 0.25f, "Health a boss arrives with, as a share of its full health (0.25 = a quarter). Bosses slowly heal over time, as they do in the normal game.");
+            BossBudgetShare = Synced(cfg, bosses, "BossBudgetShare", 0.4f, "Share of a boss wave's threat budget the boss uses up. The rest is spent on its escort.");
+            BossesNeedDefeat = Synced(cfg, bosses, "BossesNeedDefeat", true, "Only bosses you've already beaten in this world can lead the horde. Turn off to meet bosses early; killing one in the horde then counts as beating it, exactly like the normal boss fight.");
+            BossLoot = Synced(cfg, bosses, "BossLoot", false, "Horde bosses drop their trophy and boss items. Off so the horde isn't a cheap boss farm. Applies while the host's game simulates the boss.");
         }
 
         public static WaveSettings ToWaveSettings()
@@ -90,6 +104,8 @@ namespace HordeMode
                 EliteWaveEvery = EliteWaveEvery.Value,
                 ChampionWaveEvery = ChampionWaveEvery.Value,
                 ChampionBonusLevels = ChampionBonusLevels.Value,
+                BossWaveEvery = BossWaveEvery.Value,
+                BossBudgetShare = BossBudgetShare.Value,
                 WavesPerTierUnlock = WavesPerTierUnlock.Value,
             };
         }

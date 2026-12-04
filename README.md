@@ -3,7 +3,8 @@
 An open-source Valheim mod: endless, escalating waves of enemies. Every wave brings more
 monsters, tougher monsters and more stars, until you fall.
 
-**Status: 0.2.0, single player and host-run multiplayer.** Only the host needs the mod: friends
+**Status: 0.3.0, single player and host-run multiplayer, with boss waves and the Deep North.**
+Only the host needs the mod: friends
 join with unmodded Valheim. The player-facing description lives in
 [HordeMode/README.md](HordeMode/README.md) (it doubles as the Thunderstore page).
 
@@ -21,8 +22,8 @@ HordeMode/                 the BepInEx plugin
   HordeCommand.cs          `horde` console command
   HordeConfig.cs           every tuning knob (server-synced, admin-only)
   Waves/                   pure C# wave planning: no Unity or Valheim references
-    CreatureCatalog.cs     creature roster, tiers, threat costs
-    WavePlanner.cs         budget, star rolls, elite/champion waves
+    CreatureCatalog.cs     creature roster, tiers, threat costs, bosses
+    WavePlanner.cs         budget, star rolls, elite/champion/boss waves
   Package/                 Thunderstore manifest + icon
 tools/WaveSim/             console app that prints wave plans, for balancing
 scripts/publish.ps1        post-build: deploy (Debug) or package (Release)
@@ -60,9 +61,12 @@ solution directory.
 ## Testing in game
 
 1. In Steam, add `-console` to Valheim's launch options (enables the F5 console).
-2. Launch Valheim, then check `BepInEx/LogOutput.log` for `HordeMode 0.2.0 loaded`.
+2. Launch Valheim, then check `BepInEx/LogOutput.log` for `HordeMode 0.3.0 loaded`.
 3. Load a throwaway world, press **F5**, and try:
    - `horde check` confirms every roster creature exists in this game version
+   - `horde creatures [filter]` lists every creature prefab in the game (faction, health, boss key),
+     and `horde inspect <prefab>` shows what one drops and spawns on death: use these to vet
+     new creatures after a game update
    - `horde preview 1 10` prints waves 1-10 without spawning anything
    - `horde start` starts at wave 1; `horde start 20` jumps ahead
    - `horde skip`, `horde status`, `horde stop`
@@ -77,6 +81,22 @@ Things worth watching on a first run:
 - [ ] The wave line at the top of the screen counts down and updates
 - [ ] Dying ends the horde and removes leftovers; logging out mid-wave and back in cleans them up
 - [ ] Any `Unknown creature prefab` warnings in the log (a roster name to fix)
+
+### Testing boss waves
+
+Boss waves only use bosses the world has beaten, so on a throwaway world:
+
+1. `devcommands`, then `setkey defeated_eikthyr` (and `defeated_gdking`, `defeated_bonemass`,
+   `defeated_dragon`, `defeated_goblinking`, `defeated_queen`, `defeated_fader`,
+   `defeated_frozenking_p3` for the rest)
+2. `horde preview 15` shows the boss; `horde start 15` fights it
+3. For a boss every wave, set `BossWaveEvery = 1` in the config and use `horde skip` to cycle
+
+- [ ] The boss arrives mid-wave with "has arrived, weakened: 25% health!" and its health bar
+      starts at a quarter
+- [ ] It hunts you outside its arena; killing it drops no trophy (`BossLoot = false`)
+- [ ] `horde skip` or `horde stop` with a live boss doesn't leave portals blocked under the
+      No Boss Portals world modifier
 
 ## How multiplayer works
 
@@ -145,7 +165,8 @@ manifest equal to the `JotunnLib` package version in `HordeMode.csproj`.
    Next: a way for players without the mod to start or vote on waves (for example chat commands),
    dedicated server support, and resuming a horde after a restart. No custom prefabs or items:
    unmodded players couldn't load them.
-3. **Content**: YAML creature pools and wave styles; Deep North tier; optional
+3. **Content**: ~~Deep North tier~~ and ~~weakened boss waves~~ (0.3.0); YAML creature pools and
+   wave styles; roster gaps (Bear, Vile, Lox and other creatures added in recent updates); optional
    [Star Level System](https://thunderstore.io/c/valheim/p/MidnightMods/StarLevelSystem/) integration
    for 3+ star visuals and affixes; per-wave rewards
 4. **Release polish**: sounds/effects, compatibility pass (Custom Raids, Valheim Fortress, SLS),

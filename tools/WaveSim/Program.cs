@@ -15,6 +15,8 @@ int seed = ArgInt(args, 4, 1234);
 
 var settings = new WaveSettings();
 var roster = CreatureCatalog.Default.ToList();
+// Beating a biome's boss unlocks the next tier, so boss tier N means bosses 0..N-1 are down.
+var bosses = CreatureCatalog.Bosses.Where(b => b.Tier < bossTier).ToList();
 var rng = new Random(seed);
 
 Console.WriteLine($"Waves {from}-{to}, {players} player(s), boss tier {bossTier}, seed {seed}");
@@ -22,10 +24,12 @@ Console.WriteLine();
 Console.WriteLine("wave  kind      tier  budget  spawns  avg*   max*  top creatures");
 for (int wave = from; wave <= to; wave++)
 {
-    WavePlan plan = WavePlanner.Plan(wave, players, bossTier, roster, settings, rng);
+    WavePlan plan = WavePlanner.Plan(wave, players, bossTier, roster, bosses, settings, rng);
     double avgStars = plan.Orders.Count > 0 ? plan.Orders.Average(o => o.Stars) : 0;
     int maxStars = plan.Orders.Count > 0 ? plan.Orders.Max(o => o.Stars) : 0;
-    string top = string.Join(", ", plan.Orders
+    string boss = plan.Orders.Where(o => o.Boss).Select(o => $"BOSS {o.Creature.Prefab}, ").FirstOrDefault() ?? "";
+    string top = boss + string.Join(", ", plan.Orders
+        .Where(o => !o.Boss)
         .GroupBy(o => o.Creature.Prefab)
         .OrderByDescending(g => g.Count())
         .Take(4)
