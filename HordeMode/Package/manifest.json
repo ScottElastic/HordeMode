@@ -1,7 +1,7 @@
 ﻿{
   "name": "HordeMode",
-  "description": "Endless, escalating waves of enemies. More monsters, tougher monsters and more stars every wave.",
-  "version_number": "0.1.0",
+  "description": "Endless, escalating waves of enemies. More monsters, tougher monsters and more stars every wave. Only the host needs it.",
+  "version_number": "0.2.0",
   "website_url": "https://github.com/ScottElastic/HordeMode",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",
