@@ -84,7 +84,7 @@ namespace HordeMode
         private float emptySeconds;
         private float lastDeathTime = float.NegativeInfinity;
         private bool countdownWarned;
-        private bool championAnnounced;
+        private bool leaderAnnounced;
         private int lastStragglerCount;
         private float stragglerTimer;
 
@@ -152,7 +152,7 @@ namespace HordeMode
         {
             int playerCount = IsActive ? participants.Count : CountPlayersNearHost();
             return WavePlanner.Plan(wave, Mathf.Max(1, playerCount), BossTier(), CreatureCatalog.Default.ToList(),
-                HordeConfig.ToWaveSettings(), new System.Random(wave));
+                AvailableBosses(), HordeConfig.ToWaveSettings(), new System.Random(wave));
         }
 
         public string Status()
@@ -259,13 +259,13 @@ namespace HordeMode
         {
             int playerCount = Mathf.Max(1, participants.Count);
             CurrentPlan = WavePlanner.Plan(Wave, playerCount, BossTier(), CreatureCatalog.Default.ToList(),
-                HordeConfig.ToWaveSettings(), rng);
+                AvailableBosses(), HordeConfig.ToWaveSettings(), rng);
             queue.Clear();
             foreach (SpawnOrder order in CurrentPlan.Orders) queue.Enqueue(order);
 
             placementFailures = 0;
             spawnTimer = 0f;
-            championAnnounced = false;
+            leaderAnnounced = false;
             lastStragglerCount = 0;
             Phase = HordePhase.Spawning;
 
@@ -273,6 +273,10 @@ namespace HordeMode
 
             switch (CurrentPlan.Kind)
             {
+                case WaveKind.Boss:
+                    SpawnOrder boss = CurrentPlan.Orders.FirstOrDefault(o => o.Boss);
+                    Announce($"Wave {Wave}: {DisplayName(boss)} leads the horde!");
+                    break;
                 case WaveKind.Champion:
                     Announce($"Wave {Wave}: a champion leads the horde!");
                     break;
@@ -316,10 +320,12 @@ namespace HordeMode
                 if (!character) continue;
 
                 mobs.Add(new Mob { Id = character.GetComponent<ZNetView>().GetZDO().m_uid, Order = order });
-                if (order.Champion && !championAnnounced)
+                if ((order.Champion || order.Boss) && !leaderAnnounced)
                 {
-                    championAnnounced = true;
-                    Announce($"A champion {character.m_name} has arrived!");
+                    leaderAnnounced = true;
+                    Announce(order.Boss
+                        ? $"{character.m_name} has arrived, weakened: {Mathf.RoundToInt(character.GetHealthPercentage() * 100f)}% health!"
+                        : $"A champion {character.m_name} has arrived!");
                 }
             }
         }
@@ -580,6 +586,26 @@ namespace HordeMode
             Vector3 sum = Vector3.zero;
             foreach (Vector3 p in points) sum += p;
             return sum / points.Count;
+        }
+
+        /// <summary>
+        /// Bosses that may lead a boss wave: by default only ones already beaten in this world,
+        /// so the horde never hands out a boss kill (and its progression) early.
+        /// </summary>
+        private static List<HordeBoss> AvailableBosses()
+        {
+            if (!HordeConfig.BossesNeedDefeat.Value) return CreatureCatalog.Bosses.ToList();
+            if (ZoneSystem.instance == null) return new List<HordeBoss>();
+            return CreatureCatalog.Bosses.Where(b => ZoneSystem.instance.GetGlobalKey(b.DefeatKey)).ToList();
+        }
+
+        /// <summary>A creature's in-game name token (translated where it's shown), or its prefab name.</summary>
+        private static string DisplayName(SpawnOrder order)
+        {
+            if (order == null) return "a boss";
+            GameObject prefab = ZNetScene.instance ? ZNetScene.instance.GetPrefab(order.Creature.Prefab) : null;
+            Character character = prefab ? prefab.GetComponent<Character>() : null;
+            return character ? character.m_name : order.Creature.Prefab;
         }
 
         /// <summary>Highest tier unlocked by boss kills (world global keys).</summary>

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 (bosses and the Deep North)
+
+- **Boss waves:** every 15th wave is led by a weakened boss. It arrives with 25% of its health,
+  without stars, and takes 40% of the wave's budget; the rest is its escort. Only bosses you've
+  already beaten in this world can appear (Eikthyr through Fader, and Kall Fimbulbringer).
+  The newest biome's boss is the most likely. With no boss available, the wave gets a champion.
+- Kall Fimbulbringer appears in his final phase only: his earlier phases each spawn the next one
+  at full health when they die.
+- Horde bosses don't drop their trophy or boss items by default, so the horde isn't a boss farm.
+- **Deep North tier** (tier 7), unlocked by beating Fader or reaching wave 70: frozen Greydwarfs
+  and Skeletons, Elakings, Pulps, Hexen, Krigen, the Eyeless One, Barka and the Gammeltroll.
+- Removing a live boss (wave skipped, horde ended, straggler sent back) takes it off the world's
+  active boss count, so the No Boss Portals world modifier doesn't stay stuck on.
+- New config section `5 - Bosses`: `BossWaveEvery`, `BossHealth`, `BossBudgetShare`,
+  `BossesNeedDefeat`, `BossLoot`.
+- New console commands: `horde creatures [filter]` lists every creature in the running game,
+  `horde inspect <prefab>` shows what a creature drops and spawns when it dies.
+
 ## 0.2.0 (multiplayer)
 
 - Only the host needs HordeMode. Friends can join with unmodded Valheim (no BepInEx or Jotunn).

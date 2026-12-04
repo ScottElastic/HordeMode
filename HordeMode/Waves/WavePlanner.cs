@@ -9,6 +9,7 @@ namespace HordeMode.Waves
         Normal,
         Elite,
         Champion,
+        Boss,
     }
 
     /// <summary>One creature to spawn.</summary>
@@ -20,6 +21,9 @@ namespace HordeMode.Waves
         public int Level;
 
         public bool Champion;
+
+        /// <summary>A boss leading a boss wave. Arrives with reduced health.</summary>
+        public bool Boss;
 
         public int Stars => Level - 1;
     }
@@ -60,6 +64,9 @@ namespace HordeMode.Waves
         public int ChampionWaveEvery = 10;
         public int ChampionBonusLevels = 1;
 
+        public int BossWaveEvery = 15;
+        public float BossBudgetShare = 0.4f;
+
         public int WavesPerTierUnlock = 10;
         public float TierFalloff = 0.45f;
     }
@@ -71,6 +78,7 @@ namespace HordeMode.Waves
     {
         public static WaveKind KindFor(int wave, WaveSettings s)
         {
+            if (s.BossWaveEvery > 0 && wave % s.BossWaveEvery == 0) return WaveKind.Boss;
             if (s.ChampionWaveEvery > 0 && wave % s.ChampionWaveEvery == 0) return WaveKind.Champion;
             if (s.EliteWaveEvery > 0 && wave % s.EliteWaveEvery == 0) return WaveKind.Elite;
             return WaveKind.Normal;
@@ -103,7 +111,12 @@ namespace HordeMode.Waves
             return creature.Cost * (1f + s.LevelCostFactor * Math.Max(0, level - 1));
         }
 
-        public static WavePlan Plan(int wave, int players, int bossTier, IList<HordeCreature> roster, WaveSettings s, Random rng)
+        /// <param name="bosses">
+        /// Bosses allowed to lead a boss wave (the caller filters out ones not yet beaten). Only
+        /// bosses up to the wave's tier are used. Null or empty: boss waves get a champion instead.
+        /// </param>
+        public static WavePlan Plan(int wave, int players, int bossTier, IList<HordeCreature> roster, IList<HordeBoss> bosses,
+            WaveSettings s, Random rng)
         {
             wave = Math.Max(1, wave);
             players = Math.Max(1, players);
@@ -116,6 +129,14 @@ namespace HordeMode.Waves
                 Kind = KindFor(wave, s),
             };
             plan.Tier = TierFor(wave, bossTier, s);
+
+            HordeBoss boss = null;
+            if (plan.Kind == WaveKind.Boss)
+            {
+                boss = PickBoss(bosses, plan.Tier, s, rng);
+                if (boss == null) plan.Kind = s.ChampionWaveEvery > 0 ? WaveKind.Champion : WaveKind.Elite;
+            }
+
             plan.Budget = BudgetFor(wave, players, plan.Kind, s);
             plan.StarChance = StarChanceFor(wave, plan.Kind, s);
 
@@ -124,11 +145,19 @@ namespace HordeMode.Waves
 
             float remaining = plan.Budget;
 
-            // Champion waves bring one over-levelled heavy hitter: a random elite from the highest
-            // tier that has one. It's charged at base cost so the rest of the wave still shows up.
-            SpawnOrder champion = null;
-            if (plan.Kind == WaveKind.Champion)
+            // A wave has at most one leader, who arrives mid-wave: a boss or a champion.
+            SpawnOrder leader = null;
+            if (boss != null)
             {
+                // The boss takes a fixed share of the budget; its escort gets the rest. It comes
+                // without stars: the boss itself is the threat.
+                leader = new SpawnOrder { Creature = boss.Creature, Level = 1, Boss = true };
+                remaining -= plan.Budget * Math.Max(0f, Math.Min(1f, s.BossBudgetShare));
+            }
+            else if (plan.Kind == WaveKind.Champion)
+            {
+                // One over-levelled heavy hitter: a random elite from the highest tier that has
+                // one. It's charged at base cost so the rest of the wave still shows up.
                 List<HordeCreature> elites = candidates.Where(c => c.Elite).ToList();
                 HordeCreature pick;
                 if (elites.Count > 0)
@@ -142,14 +171,14 @@ namespace HordeMode.Waves
                     pick = candidates.OrderByDescending(c => c.Cost).First();
                 }
 
-                champion = new SpawnOrder { Creature = pick, Level = maxLevel + Math.Max(0, s.ChampionBonusLevels), Champion = true };
+                leader = new SpawnOrder { Creature = pick, Level = maxLevel + Math.Max(0, s.ChampionBonusLevels), Champion = true };
                 remaining -= pick.Cost;
             }
 
             // Fill the budget with weighted picks. Lower tiers fade out as new ones unlock,
             // so late waves aren't padded with Greylings.
             float cheapest = candidates.Min(c => c.Cost);
-            int cap = Math.Max(1, s.MaxSpawnsPerWave) - (champion != null ? 1 : 0);
+            int cap = Math.Max(1, s.MaxSpawnsPerWave) - (leader != null ? 1 : 0);
             while (remaining >= cheapest && plan.Orders.Count < cap)
             {
                 HordeCreature pick = PickWeighted(candidates, plan, remaining, s, rng);
@@ -183,14 +212,34 @@ namespace HordeMode.Waves
             }
 
             Shuffle(plan.Orders, rng);
-            if (champion != null)
+            if (leader != null)
             {
-                // The champion arrives once the first groups are already in the fight.
-                plan.Orders.Insert(plan.Orders.Count / 2, champion);
+                // The leader arrives once the first groups are already in the fight.
+                plan.Orders.Insert(plan.Orders.Count / 2, leader);
             }
 
             plan.Spent = plan.Budget - remaining;
             return plan;
+        }
+
+        /// <summary>
+        /// A random boss up to <paramref name="tier"/>, favouring the newest biome's boss the same
+        /// way creature picks do (<see cref="WaveSettings.TierFalloff"/>).
+        /// </summary>
+        public static HordeBoss PickBoss(IList<HordeBoss> bosses, int tier, WaveSettings s, Random rng)
+        {
+            if (bosses == null) return null;
+            List<HordeBoss> eligible = bosses.Where(b => b != null && b.Tier <= tier).ToList();
+            if (eligible.Count == 0) return null;
+
+            var weights = eligible.Select(b => Math.Pow(s.TierFalloff, tier - b.Tier)).ToList();
+            double roll = rng.NextDouble() * weights.Sum();
+            for (int i = 0; i < eligible.Count; i++)
+            {
+                roll -= weights[i];
+                if (roll <= 0) return eligible[i];
+            }
+            return eligible[eligible.Count - 1];
         }
 
         private static HordeCreature PickWeighted(List<HordeCreature> candidates, WavePlan plan, float remaining, WaveSettings s, Random rng)
@@ -235,7 +284,8 @@ namespace HordeMode.Waves
         public static string Describe(WavePlan plan)
         {
             var groups = plan.Orders
-                .GroupBy(o => o.Creature.Prefab + (o.Stars > 0 ? " " + new string('*', o.Stars) : "") + (o.Champion ? " (champion)" : ""))
+                .GroupBy(o => o.Creature.Prefab + (o.Stars > 0 ? " " + new string('*', o.Stars) : "") +
+                              (o.Champion ? " (champion)" : "") + (o.Boss ? " (boss)" : ""))
                 .OrderByDescending(g => g.Count())
                 .Select(g => g.Count() + "x " + g.Key);
             return string.Format(

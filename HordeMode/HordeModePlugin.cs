@@ -13,7 +13,7 @@ namespace HordeMode
     {
         public const string PluginGUID = "com.hordemode.valheim";
         public const string PluginName = "HordeMode";
-        public const string PluginVersion = "0.2.0";
+        public const string PluginVersion = "0.3.0";
 
         private void Awake()
         {
