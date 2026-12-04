@@ -4,7 +4,17 @@ using UnityEngine;
 
 namespace HordeMode
 {
-    /// <summary>Finds spawn points and turns <see cref="SpawnOrder"/>s into live, hunting creatures.</summary>
+    /// <summary>
+    /// Finds spawn points and turns <see cref="SpawnOrder"/>s into live, hunting creatures.
+    ///
+    /// Multiplayer notes: a creature is simulated by whichever game "owns" it. The host owns what
+    /// it spawns for as long as the creature stays inside the host's active area; past that, a
+    /// nearby player's game takes over, and that game may be unmodded. So everything that must
+    /// survive a hand-off (level, hunting, staying through daylight, our session tag) is stored
+    /// on the creature's network object, which every client reads. Faction and loot are plain
+    /// prefab fields the network doesn't carry: <see cref="ApplyHostRules"/> re-applies them
+    /// whenever the host owns the creature again.
+    /// </summary>
     internal static class HordeSpawner
     {
         /// <summary>ZDO key holding the horde session id. Lets us find our creatures again after a reload.</summary>
@@ -16,16 +26,19 @@ namespace HordeMode
         private static readonly HashSet<string> warnedMissing = new HashSet<string>();
 
         /// <summary>
-        /// Picks a point on a ring around <paramref name="origin"/>: on dry, loaded ground, and outside
-        /// player bases where possible so the horde has to come to you.
+        /// Picks a point on a ring around <paramref name="origin"/>: on dry, loaded ground inside the
+        /// host's active area, and (where possible) outside player bases and away from every player
+        /// in <paramref name="keepAway"/>, so the horde has to come to them.
         /// </summary>
-        public static bool TryFindGroupCenter(Vector3 origin, float minRadius, float maxRadius, out Vector3 point)
+        public static bool TryFindGroupCenter(Vector3 origin, float minRadius, float maxRadius,
+            IList<Vector3> keepAway, Vector3 hostCenter, out Vector3 point)
         {
             ZoneSystem zones = ZoneSystem.instance;
             point = origin;
-            if (zones == null) return false;
+            if (zones == null || ZNet.instance == null) return false;
 
             if (maxRadius < minRadius) maxRadius = minRadius;
+            float keepAwayDistance = minRadius * 0.75f;
 
             for (int attempt = 0; attempt < GroupCenterAttempts; attempt++)
             {
@@ -34,6 +47,8 @@ namespace HordeMode
                 float radius = Random.Range(minRadius, maxRadius);
                 Vector3 candidate = origin + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
 
+                // The host has to simulate a new creature for its first moments to set it up.
+                if (!ZNetScene.InActiveArea(candidate, hostCenter)) continue;
                 if (!zones.IsZoneLoaded(candidate)) continue;
                 if (!zones.GetGroundHeight(candidate, out float height)) continue;
                 if (height < WaterLevel + 0.5f) continue;
@@ -41,9 +56,11 @@ namespace HordeMode
 
                 if (strict)
                 {
-                    // Skip cliffs far above or below the player, and points inside a player base.
+                    // Skip cliffs far above or below the player, points inside a player base,
+                    // and points right next to another player in the fight.
                     if (Mathf.Abs(height - origin.y) > 20f) continue;
                     if (EffectArea.IsPointInsideArea(candidate, EffectArea.Type.PlayerBase, 0f)) continue;
+                    if (IsNearAny(candidate, keepAway, keepAwayDistance)) continue;
                 }
 
                 point = candidate;
@@ -71,19 +88,39 @@ namespace HordeMode
             GameObject go = Object.Instantiate(prefab, position, rotation);
 
             Character character = go.GetComponent<Character>();
-            if (!character)
+            ZNetView nview = go.GetComponent<ZNetView>();
+            if (!character || !nview || !nview.IsValid())
             {
-                Jotunn.Logger.LogWarning($"Prefab '{order.Creature.Prefab}' has no Character component, removing it.");
+                Jotunn.Logger.LogWarning($"Prefab '{order.Creature.Prefab}' isn't a networked creature, removing it.");
                 Despawn(go);
                 return null;
             }
 
+            // Stored on the network object: kept when another player's game takes the creature over.
             if (order.Level > 1)
             {
                 character.SetLevel(order.Level);
             }
+            if (character.GetBaseAI() is MonsterAI monster)
+            {
+                // Horde creatures stay until the wave is over, day or night.
+                monster.SetDespawnInDay(false);
+            }
+            nview.GetZDO().Set(SessionKey, sessionId);
 
-            if (HordeConfig.UnifyFaction.Value)
+            ApplyHostRules(character);
+            return character;
+        }
+
+        /// <summary>
+        /// Settings that only work while the host's game simulates the creature. Safe to call
+        /// repeatedly: it only touches network state when something actually needs changing.
+        /// </summary>
+        public static void ApplyHostRules(Character character)
+        {
+            if (!character) return;
+
+            if (HordeConfig.UnifyFaction.Value && character.m_faction != Character.Faction.Boss)
             {
                 // Boss faction is hostile to players but not to other monster factions,
                 // so a mixed wave fights you instead of itself.
@@ -92,31 +129,14 @@ namespace HordeMode
 
             if (!HordeConfig.DropLoot.Value)
             {
-                CharacterDrop drops = go.GetComponent<CharacterDrop>();
-                if (drops) drops.m_drops = new List<CharacterDrop.Drop>();
+                CharacterDrop drops = character.GetComponent<CharacterDrop>();
+                if (drops && drops.m_drops.Count > 0) drops.m_drops = new List<CharacterDrop.Drop>();
             }
 
-            BaseAI ai = go.GetComponent<BaseAI>();
-            if (ai is MonsterAI monster)
-            {
-                // Horde creatures stay until the wave is over, day or night.
-                monster.SetDespawnInDay(false);
-            }
             MakeHostile(character);
-
-            ZNetView nview = go.GetComponent<ZNetView>();
-            if (nview && nview.IsValid())
-            {
-                nview.GetZDO().Set(SessionKey, sessionId);
-            }
-
-            return character;
         }
 
-        /// <summary>
-        /// Points a creature at the players. Called at spawn and again every few seconds, so it only
-        /// touches the creature's network state when something actually needs changing.
-        /// </summary>
+        /// <summary>Points a creature at the players.</summary>
         public static void MakeHostile(Character character)
         {
             BaseAI ai = character.GetBaseAI();
@@ -154,7 +174,36 @@ namespace HordeMode
             }
         }
 
+        /// <summary>
+        /// Removes a creature by its network object, whether or not the host has it loaded and
+        /// whoever simulates it. The host takes ownership first: only the owner may destroy it.
+        /// </summary>
+        public static void Destroy(ZDO zdo)
+        {
+            if (zdo == null || ZDOMan.instance == null) return;
+
+            ZNetView view = ZNetScene.instance ? ZNetScene.instance.FindInstance(zdo) : null;
+            if (view)
+            {
+                Despawn(view.gameObject);
+                return;
+            }
+
+            zdo.SetOwner(ZDOMan.GetSessionID());
+            ZDOMan.instance.DestroyZDO(zdo);
+        }
+
         private static float WaterLevel => ZoneSystem.instance.m_waterLevel;
+
+        private static bool IsNearAny(Vector3 point, IList<Vector3> others, float distance)
+        {
+            if (others == null) return false;
+            foreach (Vector3 other in others)
+            {
+                if (HordePlayers.FlatDistance(point, other) < distance) return true;
+            }
+            return false;
+        }
 
         private static Vector3 ScatterAround(Vector3 center)
         {

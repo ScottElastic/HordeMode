@@ -27,6 +27,16 @@ namespace HordeMode
             }
 
             string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
+
+            // The horde lives on the host. A player who joined someone else's world can still
+            // preview waves and check the roster, but can't drive the horde from their console.
+            bool controlsHorde = sub == "start" || sub == "stop" || sub == "skip" || sub == "status";
+            if (controlsHorde && ZNet.instance && !ZNet.instance.IsServer())
+            {
+                Print(HordeDirector.NotHostMessage);
+                return;
+            }
+
             switch (sub)
             {
                 case "start":

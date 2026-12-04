@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 (multiplayer)
+
+- Only the host needs HordeMode. Friends can join with unmodded Valheim (no BepInEx or Jotunn).
+- Every living player within `ArenaRadius` (80 m) of the fight takes part: they scale the wave
+  size, creatures are sent at them, and they get the horde's messages.
+- The fight follows the group. It pauses while the host is farther than `ArenaRadius` away,
+  since the host's game has to set up new creatures.
+- The horde ends when nobody in the fight is left alive, not when one player dies.
+  Fallen players are announced to everyone.
+- Players without the mod get on-screen messages: wave start and clear, a 10-second warning,
+  champion arrivals, and the distance and direction to the last few enemies.
+- Creatures are tracked over the network, so a kill counts wherever it happens. Stragglers that
+  wander off or freeze where no player is nearby are sent back to respawn near the players.
+- New config section `4 - Multiplayer`: `ArenaRadius`, `WipeGraceSeconds`.
+- `horde status` lists the players in the fight. Other players' `horde start/stop/skip/status`
+  explain that only the host runs the horde.
+
 ## 0.1.0 (prototype)
 
 - Endless waves started from the console with `horde start [wave]`.

@@ -5,14 +5,17 @@ using UnityEngine.UI;
 
 namespace HordeMode
 {
-    /// <summary>A single line at the top of the screen: wave number, countdown, enemies left.</summary>
+    /// <summary>
+    /// A single line at the top of the host's screen: wave number, countdown, enemies left.
+    /// Only the host runs the horde, so only the host has this line; everyone else follows the
+    /// horde through on-screen messages.
+    /// </summary>
     internal class HordeHud : MonoBehaviour
     {
         private const float RefreshInterval = 0.25f;
         private const int StragglerHintThreshold = 3;
 
         private static readonly Color TextColor = new Color(1f, 0.72f, 0.3f);
-        private static readonly string[] Compass = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
         private GameObject root;
         private Text label;
@@ -72,6 +75,11 @@ namespace HordeMode
 
         private static string BuildLine(HordeDirector director, Player player)
         {
+            if (director.Paused)
+            {
+                return $"Wave {director.Wave} - paused until you return  |  fight {HordeMessages.DistanceAndDirection(player.transform.position, director.Anchor)}";
+            }
+
             switch (director.Phase)
             {
                 case HordePhase.Countdown:
@@ -89,23 +97,13 @@ namespace HordeMode
                         director.AliveCount > 0 && director.AliveCount <= StragglerHintThreshold &&
                         director.TryGetNearestAlive(player.transform.position, out Vector3 nearest))
                     {
-                        Vector3 delta = nearest - player.transform.position;
-                        line += $"  |  nearest {Mathf.RoundToInt(new Vector2(delta.x, delta.z).magnitude)}m {CompassPoint(delta)}";
+                        line += $"  |  nearest {HordeMessages.DistanceAndDirection(player.transform.position, nearest)}";
                     }
                     return line;
 
                 default:
                     return string.Empty;
             }
-        }
-
-        /// <summary>World +Z is north and +X is east, matching the in-game map.</summary>
-        private static string CompassPoint(Vector3 delta)
-        {
-            float bearing = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
-            if (bearing < 0f) bearing += 360f;
-            int index = Mathf.RoundToInt(bearing / 45f) % 8;
-            return Compass[index];
         }
     }
 }

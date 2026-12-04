@@ -3,7 +3,8 @@
 An open-source Valheim mod: endless, escalating waves of enemies. Every wave brings more
 monsters, tougher monsters and more stars, until you fall.
 
-**Status: 0.1.0 prototype, single player.** The player-facing description lives in
+**Status: 0.2.0, single player and host-run multiplayer.** Only the host needs the mod: friends
+join with unmodded Valheim. The player-facing description lives in
 [HordeMode/README.md](HordeMode/README.md) (it doubles as the Thunderstore page).
 
 ## Project layout
@@ -12,9 +13,11 @@ monsters, tougher monsters and more stars, until you fall.
 HordeMode.sln
 HordeMode/                 the BepInEx plugin
   HordeModePlugin.cs       entry point: binds config, registers the console command
-  HordeDirector.cs         wave state machine: countdown -> spawning -> fighting -> cleared
+  HordeDirector.cs         wave state machine (host only): countdown -> spawning -> fighting -> cleared
   HordeSpawner.cs          spawn-point search, creature setup (level, faction, hunting)
-  HordeHud.cs              on-screen wave line
+  HordePlayers.cs          every player as the host sees them (position, alive), incl. remote ones
+  HordeMessages.cs         on-screen messages for all players via the game's own RPC
+  HordeHud.cs              on-screen wave line (host)
   HordeCommand.cs          `horde` console command
   HordeConfig.cs           every tuning knob (server-synced, admin-only)
   Waves/                   pure C# wave planning: no Unity or Valheim references
@@ -57,7 +60,7 @@ solution directory.
 ## Testing in game
 
 1. In Steam, add `-console` to Valheim's launch options (enables the F5 console).
-2. Launch Valheim, then check `BepInEx/LogOutput.log` for `HordeMode 0.1.0 loaded`.
+2. Launch Valheim, then check `BepInEx/LogOutput.log` for `HordeMode 0.2.0 loaded`.
 3. Load a throwaway world, press **F5**, and try:
    - `horde check` confirms every roster creature exists in this game version
    - `horde preview 1 10` prints waves 1-10 without spawning anything
@@ -74,6 +77,46 @@ Things worth watching on a first run:
 - [ ] The wave line at the top of the screen counts down and updates
 - [ ] Dying ends the horde and removes leftovers; logging out mid-wave and back in cleans them up
 - [ ] Any `Unknown creature prefab` warnings in the log (a roster name to fix)
+
+## How multiplayer works
+
+HordeMode runs only on the host: single player, or a world hosted from the game with
+**Start server**. Nothing in it needs the other players' games to cooperate, so they can join
+with unmodded Valheim:
+
+- **Joining:** the plugin is `NetworkCompatibility(VersionCheckOnly)`, and Jotunn itself is
+  `VersionCheckOnly`, so Jotunn's connection check never requires the mod on clients. A player
+  who *does* have HordeMode must run the same minor version.
+- **Creatures** are ordinary networked objects. The host simulates the ones it spawns while
+  they're in its active area; past that, a nearby player's game takes them over. Level,
+  hunting, alert state, "don't despawn at day" and our session tag live on the network object
+  and survive that hand-off. Faction (`UnifyFaction`) and loot (`DropLoot`) are prefab fields the
+  network doesn't carry, so they only apply while the host simulates the creature; the director
+  re-applies them whenever the host owns it again.
+- **Tracking** is by network id (ZDOID), not by local object, so the host sees kills and
+  positions even for creatures only another player has loaded.
+- **Messages** go through the game's own `ShowMessage` routed RPC, which every client registers
+  (`MessageHud.Start`). Text is translated on the receiving end, so `$enemy_troll` works.
+- **Spawning** needs ground height and the host's own simulation, so spawn points must be inside
+  the host's active area. That's why the horde pauses when the host leaves the fight.
+
+Dedicated servers aren't supported yet: they have no local player or console, and don't load
+terrain around players.
+
+### Testing with a friend
+
+You need a second person (one Steam account can't join its own hosted world). The friend
+doesn't install anything.
+
+- [ ] Friend joins a world you host with HordeMode installed (no "incompatible mods" error)
+- [ ] `horde start`: both of you see "The horde is coming!" and the wave announcements
+- [ ] `horde status` lists both players; wave 1 is ~50% bigger than solo (`horde preview 1`)
+- [ ] Groups go after both of you; stars show on the friend's screen too
+- [ ] The friend kills creatures out of your view: your wave counter still goes down
+- [ ] The friend sees "N enemies left, nearest Xm DIR" near the end of a wave
+- [ ] One player dies: "X has fallen!"; the horde continues; respawning and running back rejoins
+- [ ] Host walks >80 m away: "The horde waits for ... to return", then resumes on return
+- [ ] Both die: "The horde overran you on wave N" and leftovers are removed
 
 ## Balancing
 
@@ -98,8 +141,10 @@ manifest equal to the `JotunnLib` package version in `HordeMode.csproj`.
 ## Roadmap
 
 1. ~~Single-player prototype~~: console commands, budget scaling, stars, elite/champion waves, HUD
-2. **Multiplayer**: a buildable Horde Totem that stores wave state on its network object (survives
-   restarts and owner hand-off); levels decided once and synced; player-count scaling
+2. ~~Host-run multiplayer~~: friends join unmodded; participants, wipe detection, messages for all.
+   Next: a way for players without the mod to start or vote on waves (for example chat commands),
+   dedicated server support, and resuming a horde after a restart. No custom prefabs or items:
+   unmodded players couldn't load them.
 3. **Content**: YAML creature pools and wave styles; Deep North tier; optional
    [Star Level System](https://thunderstore.io/c/valheim/p/MidnightMods/StarLevelSystem/) integration
    for 3+ star visuals and affixes; per-wave rewards

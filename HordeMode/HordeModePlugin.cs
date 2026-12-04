@@ -6,12 +6,14 @@ namespace HordeMode
 {
     [BepInPlugin(PluginGUID, PluginName, PluginVersion)]
     [BepInDependency(Jotunn.Main.ModGuid)]
-    [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
+    // Only the host needs HordeMode. VersionCheckOnly lets players without it (or without
+    // Jotunn at all) join; a player who does have it must run the same minor version.
+    [NetworkCompatibility(CompatibilityLevel.VersionCheckOnly, VersionStrictness.Minor)]
     internal class HordeModePlugin : BaseUnityPlugin
     {
         public const string PluginGUID = "com.hordemode.valheim";
         public const string PluginName = "HordeMode";
-        public const string PluginVersion = "0.1.0";
+        public const string PluginVersion = "0.2.0";
 
         private void Awake()
         {

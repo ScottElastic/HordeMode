@@ -4,8 +4,8 @@ using HordeMode.Waves;
 namespace HordeMode
 {
     /// <summary>
-    /// All tuning knobs. Every entry is admin-only and synced from the server by Jotunn,
-    /// so a server's settings win over a client's local file.
+    /// All tuning knobs, read on the host (the only game that runs the horde). Entries are
+    /// admin-only and synced by Jotunn, so a player who also has the mod sees the host's values.
     /// </summary>
     internal static class HordeConfig
     {
@@ -37,6 +37,10 @@ namespace HordeMode
         public static ConfigEntry<bool> DropLoot;
         public static ConfigEntry<bool> DespawnOnEnd;
 
+        // 4 - Multiplayer
+        public static ConfigEntry<float> ArenaRadius;
+        public static ConfigEntry<float> WipeGraceSeconds;
+
         public static void Bind(ConfigFile cfg)
         {
             const string waves = "1 - Waves";
@@ -57,15 +61,19 @@ namespace HordeMode
             ChampionBonusLevels = Synced(cfg, stars, "ChampionBonusLevels", 1, "Champions get this many levels above MaxLevel.");
 
             const string spawning = "3 - Spawning";
-            SpawnRadiusMin = Synced(cfg, spawning, "SpawnRadiusMin", 35f, "Closest a group may spawn to the player, in metres.");
-            SpawnRadiusMax = Synced(cfg, spawning, "SpawnRadiusMax", 55f, "Farthest a group may spawn from the player, in metres.");
+            SpawnRadiusMin = Synced(cfg, spawning, "SpawnRadiusMin", 35f, "Closest a group may spawn to a player in the fight, in metres.");
+            SpawnRadiusMax = Synced(cfg, spawning, "SpawnRadiusMax", 55f, "Farthest a group may spawn from the player it goes after, in metres.");
             MaxAlive = Synced(cfg, spawning, "MaxAlive", 40, "Most horde creatures alive at once. The rest of the wave waits its turn.");
             BatchSize = Synced(cfg, spawning, "BatchSize", 4, "Creatures per spawn group.");
             SpawnInterval = Synced(cfg, spawning, "SpawnInterval", 2.5f, "Seconds between spawn groups.");
-            LeashDistance = Synced(cfg, spawning, "LeashDistance", 120f, "Horde creatures farther than this from the player are removed so a stuck straggler can't stall a wave.");
-            UnifyFaction = Synced(cfg, spawning, "UnifyFaction", true, "Put every horde creature in one faction so mixed waves don't fight each other.");
-            DropLoot = Synced(cfg, spawning, "DropLoot", true, "Horde creatures drop their normal loot.");
+            LeashDistance = Synced(cfg, spawning, "LeashDistance", 120f, "Horde creatures farther than this from every player in the fight are sent back to respawn near the players, so a stuck straggler can't stall a wave.");
+            UnifyFaction = Synced(cfg, spawning, "UnifyFaction", true, "Put every horde creature in one faction so mixed waves don't fight each other. Applies while the host's game simulates the creature, which is the case near the host.");
+            DropLoot = Synced(cfg, spawning, "DropLoot", true, "Horde creatures drop their normal loot. Turning this off applies while the host's game simulates the creature.");
             DespawnOnEnd = Synced(cfg, spawning, "DespawnOnEnd", true, "Remove surviving horde creatures when the horde ends.");
+
+            const string multiplayer = "4 - Multiplayer";
+            ArenaRadius = Synced(cfg, multiplayer, "ArenaRadius", 80f, "Living players within this distance of the fight take part: they count toward wave size, creatures are sent at them, and they get the horde's messages. The fight follows the group. If the host is farther than this from the fight, the horde pauses until they return.");
+            WipeGraceSeconds = Synced(cfg, multiplayer, "WipeGraceSeconds", 5f, "Seconds with nobody alive in the fight before the horde ends.");
         }
 
         public static WaveSettings ToWaveSettings()
